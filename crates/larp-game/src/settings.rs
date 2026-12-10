@@ -49,6 +49,8 @@ pub enum Target {
     /// The pictures frame generation makes to each of the title's frames
     /// (`larp_gpu::dlssfg`): 0 none, 1 to 3.
     FrameGeneration,
+    SmoothFlips,
+    ScreenFill,
     /// What generates them (`larp_gpu::dlssfg`): 1 DLSS, 2 FSR.
     FrameGenerator,
     /// The levels below the title's choice every streamed texture is asked
@@ -83,6 +85,7 @@ impl Target {
             Target::Reflex => Some("on"),
             Target::AntiLag2 => Some("off"),
             Target::FrameGeneration => Some("off"),
+            Target::SmoothFlips | Target::ScreenFill => Some("off"),
             Target::FrameGenerator => Some("DLSS where the card has it, else FSR"),
             Target::TextureDetail => Some("full"),
             Target::Language => Some("English"),
@@ -104,6 +107,8 @@ impl Target {
             | Target::Exposure
             | Target::Borderless
             | Target::FrameGeneration
+            | Target::SmoothFlips
+            | Target::ScreenFill
             | Target::FrameGenerator
             | Target::TextureDetail
             | Target::FirstPerson
@@ -367,6 +372,26 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("2x", 1.0), c("3x", 2.0), c("4x", 3.0), c("5x", 4.0), c("6x", 5.0)],
         when: When::Now,
         env: Some("LARP_FRAME_GENERATION"),
+    },
+    Setting {
+        key: "smooth_flips",
+        page: Page::Picture,
+        label: "Smooth frame pacing",
+        about: "Experimental: prevents short catch-up intervals between blocking flip events. May reduce FPS or increase latency. Turn off if worse.",
+        target: Target::SmoothFlips,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_SMOOTH_FLIPS"),
+    },
+    Setting {
+        key: "screen_fill",
+        page: Page::Picture,
+        label: "Fill entire screen",
+        about: "Removes aspect-ratio bars by stretching the picture. For correct proportions choose the monitor's native resolution instead. Restart required.",
+        target: Target::ScreenFill,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Start("display geometry stays fixed during frame generation"),
+        env: Some("LARP_STRETCH"),
     },
     Setting {
         key: "frame_generator",

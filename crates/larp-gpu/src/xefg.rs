@@ -334,6 +334,7 @@ struct Running {
     /// The frame id last given to `xellSleep`.
     slept: Option<u32>,
     meter: Meter,
+    last_tag: Option<std::time::Instant>,
 }
 
 /// What a log line every 5 s says of the presents through Intel's swap chain: the times between them, the pictures
@@ -487,7 +488,7 @@ pub(crate) fn swap_chain(
         multiplier = interpolated + 1,
         "XeSS frame generation: its swap chain presents"
     );
-    *held() = Some(Running { fg, xell, id: 0, flags, enabled: false, tagged: false, most, interpolated, multiplier_failed, slept: None, meter: Meter::new() });
+    *held() = Some(Running { fg, xell, id: 0, flags, enabled: false, tagged: false, most, interpolated, multiplier_failed, slept: None, meter: Meter::new(), last_tag: None });
     INPUTS_AVAILABLE.store(!multiplier_failed, Relaxed);
     PRESENTS.store(true, Relaxed);
     SHOWN_EACH.store(0, Relaxed);
@@ -501,6 +502,13 @@ fn flat(m: [[f32; 4]; 4]) -> [f32; 16] {
         out[i * 4..i * 4 + 4].copy_from_slice(row);
     }
     out
+}
+
+// Intel's frameRenderTime is the inverse of game frame rate in ms; zero
+// if unavailable. Ignore loading gaps and implausible duplicate tags.
+fn frame_time_hint(elapsed: std::time::Duration) -> f32 {
+    let ms = elapsed.as_secs_f32() * 1000.0;
+    if (2.0..=250.0).contains(&ms) { ms } else { 0.0 }
 }
 
 const IDENTITY: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
@@ -533,6 +541,8 @@ pub(crate) fn tag(
         }
     }
     r.tagged = false;
+    let now = std::time::Instant::now();
+    let frame_ms = r.last_tag.replace(now).map_or(0.0, |last| frame_time_hint(now.saturating_duration_since(last)));
     let count = supported_count(requested_count(), r.most);
     // Consume inputs even when paused, so resuming never tags a stale frame.
     let input = crate::dlssfg::take_for_xefg();
@@ -584,7 +594,7 @@ pub(crate) fn tag(
         jitter: input.jitter,
         motion_scale: input.vectors_scale,
         reset_history: u32::from(input.reset || !r.enabled),
-        frame_render_time: 0.0,
+        frame_render_time: if input.reset || !r.enabled { 0.0 } else { frame_ms },
     };
     let raw = list.as_raw();
     // SAFETY: a live context and an open list; the resources live until the list has run (the frame's copies are
@@ -705,7 +715,15 @@ pub(crate) fn after_present() {
 
 #[cfg(test)]
 mod tests {
-    use super::{confirmed_extra, supported_count, PresentStatus};
+    use super::{confirmed_extra, supported_count, frame_time_hint, PresentStatus};
+
+    #[test]
+    fn frame_time_hint_uses_real_frame_interval_not_multiplier() {
+        use std::time::Duration;
+        assert!((frame_time_hint(Duration::from_millis(50)) - 50.0).abs() < 0.01);
+        assert_eq!(frame_time_hint(Duration::ZERO), 0.0);
+        assert_eq!(frame_time_hint(Duration::from_secs(1)), 0.0);
+    }
 
     #[test]
     fn counts_only_confirmed_generated_pictures() {

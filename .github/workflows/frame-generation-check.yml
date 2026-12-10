@@ -21,6 +21,10 @@ jobs:
         run: rustup show
       - name: Test frame generation multiplier limits
         run: cargo test --locked -p larp-gpu --lib xefg::tests
+      - name: Test smooth frame cadence
+        run: cargo test --locked -p larp-gpu --lib frame::tests
+      - name: Test full screen viewport
+        run: cargo test --locked -p larp-gpu --lib planes::tests
       - name: Test translations and language selection
         run: cargo test --locked -p larp-core --lib i18n::tests
       - name: Compile release

@@ -19,3 +19,6 @@ https://github.com/dashdogy/MFG-Unlocker/tree/753953773d4925bece82f92f191d0747b9
 
 CI checks compilation and logic, not real GPU generation. Record logs and
 F9 screenshots for every multiplier. Keep the stable branch separate.
+
+## Follow-up: smooth pacing and screen fill
+F10: Smooth frame pacing is optional (default off). Try it at fixed 3x and compare base rate and frame intervals. XeSS receives a measured game-frame interval hint, not a generated-frame interval. F10: Fill entire screen removes host aspect bars by stretching; requires a restart and does not add field of view. Prefer the monitor's native resolution in F10 (restart) and borderless. Existing launcher environment overrides settings if present. GPU performance and visual quality still require testing on real hardware.

@@ -248,7 +248,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::Reflex => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         // Also the switch's old numbers, which the documented variable
         // takes: 0 off, 1 on.
-        Target::AntiLag2 => match text.trim() {
+        Target::AntiLag2 | Target::SmoothFlips | Target::ScreenFill => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
@@ -305,6 +305,8 @@ fn ours(target: Target, value: Option<f64>) {
             _ => Mode::On,
         }),
         Target::AntiLag2 => larp_gpu::antilag::set(value == Some(1.0)),
+        Target::SmoothFlips => larp_gpu::frame::set_smooth_flips(value == Some(1.0)),
+        Target::ScreenFill => larp_gpu::planes::set_screen_fill(value == Some(1.0)),
         Target::FrameGeneration => {
             larp_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
         }
@@ -361,7 +363,7 @@ fn ours_status(target: Target) -> String {
     match target {
         Target::Reflex => larp_gpu::reflex::status(),
         // The menu's line for Anti-Lag 2 comes with its status text.
-        Target::AntiLag2 => String::new(),
+        Target::AntiLag2 | Target::SmoothFlips | Target::ScreenFill => String::new(),
         Target::FrameGeneration => larp_gpu::dlssfg::status(),
         Target::Upscaler | Target::UpscalerScale => larp_gpu::dlss::status(),
         Target::Sharpening => larp_gpu::sharpen::status(),
@@ -701,6 +703,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::Exposure
             | Target::Borderless
             | Target::FrameGeneration
+            | Target::SmoothFlips
+            | Target::ScreenFill
             | Target::FrameGenerator
             | Target::TextureDetail
             | Target::FirstPerson
@@ -744,6 +748,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::Exposure
             | Target::Borderless
             | Target::FrameGeneration
+            | Target::SmoothFlips
+            | Target::ScreenFill
             | Target::FrameGenerator
             | Target::TextureDetail
             | Target::FirstPerson

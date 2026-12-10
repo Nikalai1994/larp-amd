@@ -11,7 +11,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::object::{HRESULT, S_FALSE, S_OK, This};
@@ -20,6 +20,7 @@ use crate::object::{HRESULT, S_FALSE, S_OK, This};
 const TIMEOUT: HRESULT = S_FALSE;
 /// The frame-origin event: the one that starts frames and makes tokens.
 const ORIGIN: u32 = 0;
+const FLIP: u32 = 2;
 /// Make the frame's token even if the wait times out (the title starts the
 /// frame early).
 const TOKEN_ON_TIMEOUT: u32 = 2;
@@ -36,6 +37,41 @@ static CLOCK: Mutex<Option<Clock>> = Mutex::new(None);
 static FRAME: AtomicU64 = AtomicU64::new(0);
 /// When the last frame began, for even pacing ([`even_pacing`]).
 static LAST_BEGIN: Mutex<Option<Instant>> = Mutex::new(None);
+
+// Opt-in host flip cadence, independent of the existing origin pacing and
+// the FG SDK's own presentation scheduler. Never alter polling or token rules.
+static SMOOTH_FLIPS: AtomicBool = AtomicBool::new(false);
+static LAST_FLIP: Mutex<Option<Instant>> = Mutex::new(None);
+
+pub fn set_smooth_flips(on: bool) {
+    let mut last = LAST_FLIP.lock().unwrap_or_else(|e| e.into_inner());
+    if SMOOTH_FLIPS.swap(on, Ordering::Relaxed) != on {
+        *last = None;
+        tracing::info!(on, "frame pacing: smooth flip cadence");
+    }
+}
+
+fn cadence_wait(interval: Duration, elapsed: Duration) -> Duration {
+    interval.saturating_sub(elapsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn smooth_cadence_prevents_short_catchup_intervals() {
+        let interval = Duration::from_millis(33);
+        assert_eq!(cadence_wait(interval, Duration::from_millis(14)), Duration::from_millis(19));
+        assert_eq!(cadence_wait(interval, Duration::from_millis(32)), Duration::from_millis(1));
+        assert_eq!(cadence_wait(interval, interval), Duration::ZERO);
+        assert_eq!(cadence_wait(interval, Duration::from_millis(45)), Duration::ZERO);
+    }
+    #[test]
+    fn smooth_cadence_respects_changed_cap() {
+        assert_eq!(cadence_wait(Duration::from_millis(50), Duration::from_millis(33)), Duration::from_millis(17));
+        assert_eq!(cadence_wait(Duration::from_millis(16), Duration::from_millis(33)), Duration::ZERO);
+    }
+}
 
 /// `LARP_EVEN_PACING=1`: frames begin at least one interval apart, never
 /// sooner to catch up (see [`wait`]). Off unless set. (Zelbrad/VIda-LARP 6426a77.)
@@ -64,6 +100,7 @@ pub(crate) extern "system" fn set_interval(
     _period: u32,
     _flags: u32,
 ) -> HRESULT {
+    *LAST_FLIP.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let interval = match length {
         0 => SIXTIETH,
         us => Duration::from_micros(u64::from(us)),
@@ -176,6 +213,17 @@ pub(crate) extern "system" fn wait(
         tick -= 1;
         wait = Duration::ZERO;
     }
+    // Only block the normal flip wait, never a poll. Preserve the existing
+    // clock/event ordering by lengthening (not shortening) its chosen wait.
+    // Late frames can proceed immediately if the interval has already elapsed.
+    let interval = clock_interval();
+    let smooth_flip = kind == FLIP && limit >= interval && SMOOTH_FLIPS.load(Ordering::Relaxed);
+    if smooth_flip {
+        let last = *LAST_FLIP.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(last) = last {
+            wait = wait.max(cadence_wait(interval, last.elapsed()));
+        }
+    }
     crate::framewaits::slept(wait.min(limit).as_micros() as u64);
     let hr = if wait > limit {
         std::thread::sleep(limit);
@@ -183,6 +231,9 @@ pub(crate) extern "system" fn wait(
     } else {
         std::thread::sleep(wait);
         last(kind).fetch_max(tick, Ordering::Relaxed);
+        if smooth_flip && SMOOTH_FLIPS.load(Ordering::Relaxed) {
+            *LAST_FLIP.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        }
         if even {
             // The begin kept on the even schedule when on time (the sleep's few hundred
             // microseconds over do not add up), moved to now when late.

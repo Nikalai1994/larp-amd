@@ -21,7 +21,7 @@
 //! same picture, and the order under an HDR output mode, where `frame_end`
 //! gives the interface first (the layer reports no such mode).
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use windows::Win32::Foundation::RECT;
@@ -326,13 +326,19 @@ fn aspect_viewport_for(buf: [u32; 2], win: [u32; 2]) -> Option<D3D12_VIEWPORT> {
     })
 }
 
+static SCREEN_FILL: AtomicBool = AtomicBool::new(false);
+pub fn set_screen_fill(on: bool) {
+    SCREEN_FILL.store(on, Ordering::Relaxed);
+    tracing::info!(on, "display: stretch to fill (native resolution recommended)");
+}
+
+fn output_viewport(buf: [u32; 2], win: [u32; 2], fill: bool) -> Option<D3D12_VIEWPORT> {
+    if fill { None } else { aspect_viewport_for(buf, win) }
+}
+
 pub(crate) fn aspect_viewport(buf: [u32; 2]) -> Option<D3D12_VIEWPORT> {
-    static STRETCH: OnceLock<bool> = OnceLock::new();
-    if *STRETCH.get_or_init(|| std::env::var("LARP_STRETCH").is_ok_and(|v| v.trim() == "1")) {
-        return None;
-    }
     let win = crate::host::shown_client_size()?;
-    aspect_viewport_for(buf, win)
+    output_viewport(buf, win, SCREEN_FILL.load(Ordering::Relaxed))
 }
 
 pub(crate) fn record(
@@ -423,6 +429,8 @@ mod tests {
 
     #[test]
     fn aspect_viewport_matches_16_9_and_letterboxes_16_10_and_21_9() {
+        assert!(output_viewport([3840, 2160], [3440, 1440], true).is_none());
+        assert!(output_viewport([3840, 2160], [3440, 1440], false).is_some());
         assert!(aspect_viewport_for([3840, 2160], [1920, 1080]).is_none());
         assert!(aspect_viewport_for([3840, 2160], [2560, 1440]).is_none());
         // 1920x1200 (16:10): letterboxed vertically so displayed image is 1920x1080
