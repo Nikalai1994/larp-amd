@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/frame-generation
+      - experiment/xemfg-amd
   workflow_dispatch:
 
 permissions:

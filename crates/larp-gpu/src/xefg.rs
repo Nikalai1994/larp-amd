@@ -165,6 +165,16 @@ static LIVE_COUNT: AtomicU32 = AtomicU32::new(u32::MAX);
 // Set only after successful swap-chain setup. Stop collecting frame inputs
 // after a fatal SDK configuration error, and when generation is turned off.
 static INPUTS_AVAILABLE: AtomicBool = AtomicBool::new(false);
+// SDK-reported hardware/runtime capacity, safe to read without the present lock.
+static MAX_EXTRA: AtomicU32 = AtomicU32::new(0);
+
+pub(crate) fn multiplier_limits() -> (u32, u32) {
+    (requested_count() + 1, MAX_EXTRA.load(Relaxed).min(3) + 1)
+}
+
+pub(crate) fn configuration_failed() -> bool {
+    presents() && !INPUTS_AVAILABLE.load(Relaxed)
+}
 
 pub(crate) fn wants_inputs() -> bool {
     INPUTS_AVAILABLE.load(Relaxed) && requested_count() > 0
@@ -175,7 +185,11 @@ pub(crate) fn startup_multiplier() -> Option<u32> {
 }
 
 pub(crate) fn ask_live(count: u32) {
-    LIVE_COUNT.store(count.min(3), Relaxed);
+    let count = count.min(3);
+    LIVE_COUNT.store(count, Relaxed);
+    let most = MAX_EXTRA.load(Relaxed);
+    tracing::info!(requested_multiplier = count + 1, sdk_maximum = most + 1,
+        effective_multiplier = supported_count(count, most) + 1, "XeSS F10 multiplier request");
 }
 
 fn requested_count() -> u32 {
@@ -439,6 +453,7 @@ pub(crate) fn swap_chain(
     // SAFETY: a made context and room for the answer.
     let properties_result = unsafe { (api.properties)(fg, &mut props) };
     let most = if properties_result < 0 { 0 } else { props.max_supported_interpolations };
+    MAX_EXTRA.store(most.min(3), Relaxed);
     let interpolated = supported_count(requested_count(), most);
     // The SDK owns the swap chain now. If configuration fails, keep presenting
     // real frames instead of claiming generation works or making a second chain.

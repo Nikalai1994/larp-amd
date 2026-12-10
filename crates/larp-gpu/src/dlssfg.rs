@@ -259,12 +259,24 @@ pub fn status() -> String {
     // XeSS owns the swap chain for this run; the multiplier can change live,
     // but selecting another generator requires a restart in the launcher.
     if crate::xefg::presents() {
-        return match crate::xefg::status() {
-            Some((version, shown)) => {
-                larp_core::i18n::format("status.fg_xess_active", &[&version, &shown])
+        let (requested, maximum) = crate::xefg::multiplier_limits();
+        let mut message = if requested == 1 {
+            larp_core::i18n::text("status.sharpen_off").to_owned()
+        } else if crate::xefg::configuration_failed() {
+            larp_core::i18n::text("status.fg_xess_missing").to_owned()
+        } else {
+            match crate::xefg::status() {
+                Some((version, shown)) => {
+                    larp_core::i18n::format("status.fg_xess_active", &[&version, &shown])
+                }
+                None => larp_core::i18n::text("status.fg_xess_waiting").to_owned(),
             }
-            None => larp_core::i18n::text("status.fg_xess_waiting").to_owned(),
         };
+        if requested > maximum {
+            message.push(' ');
+            message.push_str(&larp_core::i18n::format("status.fg_most", &[&maximum]));
+        }
+        return message;
     }
     let asked = asked();
     if asked == 0 {
