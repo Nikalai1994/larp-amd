@@ -25,7 +25,34 @@ jobs:
         run: cargo test --locked -p larp-core --lib i18n::tests
       - name: Compile release
         run: cargo build --locked --release -p larp
+      - name: Checkout pinned XeMFG host module
+        if: github.ref == 'refs/heads/experiment/xemfg-amd'
+        uses: actions/checkout@v4
+        with:
+          repository: dashdogy/MFG-Unlocker
+          ref: 753953773d4925bece82f92f191d0747b9973105
+          path: upstream-xemfg
+          persist-credentials: false
+      - name: Build experimental XeMFG bridge
+        if: github.ref == 'refs/heads/experiment/xemfg-amd'
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /std:c++20 /EHsc /O2 /MT /LD /DNOMINMAX /Iupstream-xemfg\source\native\xess experiments\xemfg\bridge.cpp upstream-xemfg\source\native\xess\host_unlock.cpp /link /OUT:target\release\larp_xemfg_unlock.dll || exit /b 1
+          copy /Y upstream-xemfg\LICENSE target\release\XeMFG-LICENSE.txt || exit /b 1
+      - name: Upload experimental XeMFG package
+        if: github.ref == 'refs/heads/experiment/xemfg-amd'
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-xemfg-experimental
+          path: |
+            target/release/larp.exe
+            target/release/larp_xemfg_unlock.dll
+            target/release/XeMFG-LICENSE.txt
+            experiments/xemfg/README.md
+          if-no-files-found: error
       - name: Upload test executable
+        if: github.ref != 'refs/heads/experiment/xemfg-amd'
         uses: actions/upload-artifact@v4
         with:
           name: larp-frame-generation-test

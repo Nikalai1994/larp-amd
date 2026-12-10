@@ -144,7 +144,7 @@ static VERSION: OnceLock<String> = OnceLock::new();
 /// The multiplier asked for (`LARP_XESS_FG`: 2 to 4; anything else: off).
 fn asked() -> u32 {
     static ASKED: OnceLock<u32> = OnceLock::new();
-    *ASKED.get_or_init(|| std::env::var("LARP_XESS_FG").ok().and_then(|v| v.trim().trim_end_matches(['x', 'X']).parse().ok()).filter(|n| (2..=4).contains(n)).unwrap_or(0))
+    *ASKED.get_or_init(|| std::env::var("LARP_XESS_FG").ok().and_then(|v| v.trim().trim_end_matches(['x', 'X']).parse().ok()).filter(|n| (2..=6).contains(n)).unwrap_or(0))
 }
 
 /// XeSS frame generation is asked for in this run (the upscaler dispatch then gathers its inputs).
@@ -169,7 +169,7 @@ static INPUTS_AVAILABLE: AtomicBool = AtomicBool::new(false);
 static MAX_EXTRA: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) fn multiplier_limits() -> (u32, u32) {
-    (requested_count() + 1, MAX_EXTRA.load(Relaxed).min(3) + 1)
+    (requested_count() + 1, MAX_EXTRA.load(Relaxed).min(5) + 1)
 }
 
 pub(crate) fn configuration_failed() -> bool {
@@ -185,7 +185,7 @@ pub(crate) fn startup_multiplier() -> Option<u32> {
 }
 
 pub(crate) fn ask_live(count: u32) {
-    let count = count.min(3);
+    let count = count.min(5);
     LIVE_COUNT.store(count, Relaxed);
     let most = MAX_EXTRA.load(Relaxed);
     tracing::info!(requested_multiplier = count + 1, sdk_maximum = most + 1,
@@ -200,7 +200,7 @@ fn requested_count() -> u32 {
 }
 
 fn supported_count(requested: u32, most: u32) -> u32 {
-    requested.min(3).min(most)
+    requested.min(5).min(most)
 }
 
 /// The frames shown to each of the title's while XeSS FG generates now (0: not generating).
@@ -254,7 +254,7 @@ fn load() -> Result<Api, String> {
     if unsafe { get_version(&mut v) } == SUCCESS {
         let _ = VERSION.set(format!("{}.{}.{}", v.major, v.minor, v.patch));
     }
-    Ok(Api {
+    let api = Api {
         create: f!(fg, c"xefgSwapChainD3D12CreateContext"),
         set_logging: f!(fg, c"xefgSwapChainSetLoggingCallback"),
         set_latency: f!(fg, c"xefgSwapChainSetLatencyReduction"),
@@ -271,7 +271,26 @@ fn load() -> Result<Api, String> {
         xell_sleep_mode: f!(xell, c"xellSetSleepMode"),
         xell_sleep: f!(xell, c"xellSleep"),
         xell_marker: f!(xell, c"xellAddMarkerData"),
-    })
+    };
+    // Optional, locally installed, version-checked upstream host unlock.
+    // Apply before any XeFG/XeLL contexts are created. Never fake properties.
+    if std::env::var("LARP_XEMFG").as_deref() != Ok("0") {
+        if let Some(path) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("larp_xemfg_unlock.dll"))).filter(|p| p.is_file()) {
+            use std::os::windows::ffi::OsStrExt;
+            let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+            let bridge = unsafe { LoadLibraryExW(wide.as_ptr(), null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
+            if bridge.is_null() {
+                return Err("XeMFG bridge could not load; remove bridge DLL to use stock".into());
+            }
+            let apply: unsafe extern "C" fn(*mut c_void, *mut c_void, u32) -> i32 = f!(bridge, c"larp_xemfg_apply");
+            let rc = unsafe { apply(fg.cast(), xell.cast(), 5) };
+            if rc != 0 {
+                return Err(format!("XeMFG unlock rejected ({rc}); remove bridge DLL or set LARP_XEMFG=0 to use stock"));
+            }
+            tracing::info!("XeMFG host unlock applied: capacity 6x, stock 2x network");
+        }
+    }
+    Ok(api)
 }
 
 fn api() -> Option<&'static Api> {
@@ -453,7 +472,7 @@ pub(crate) fn swap_chain(
     // SAFETY: a made context and room for the answer.
     let properties_result = unsafe { (api.properties)(fg, &mut props) };
     let most = if properties_result < 0 { 0 } else { props.max_supported_interpolations };
-    MAX_EXTRA.store(most.min(3), Relaxed);
+    MAX_EXTRA.store(most.min(5), Relaxed);
     let interpolated = supported_count(requested_count(), most);
     // The SDK owns the swap chain now. If configuration fails, keep presenting
     // real frames instead of claiming generation works or making a second chain.
@@ -715,6 +734,8 @@ mod tests {
     fn requested_multiplier_is_limited_by_device() {
         assert_eq!(supported_count(3, 1), 1);
         assert_eq!(supported_count(2, 3), 2);
-        assert_eq!(supported_count(99, 99), 3);
+        assert_eq!(supported_count(99, 99), 5);
+        assert_eq!(supported_count(5, 1), 1);
+        assert_eq!(supported_count(5, 5), 5);
     }
 }

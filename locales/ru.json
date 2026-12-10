@@ -107,7 +107,7 @@
     "setting.exposure.label": "Экспозиция (EV)",
     "setting.first_person.about": "Вид глазами персонажа пешком и за рулём. F7 также переключает режим. Только сборка игры 1.0.2.1.",
     "setting.first_person.label": "Вид от первого лица",
-    "setting.frame_generation.about": "Дополнительные кадры между игровыми: 2x–4x. FSR поддерживает 2x. Нужен внешний апскейлер.",
+    "setting.frame_generation.about": "Генерация дополнительных кадров. XeSS: до 6x при успешном подключении экспериментального Unlocker. FSR: 2x. Нужен внешний апскейлер.",
     "setting.frame_generation.label": "Генерация кадров",
     "setting.frame_generator.about": "DLSS или FSR. Если запущен XeSS FG, смена технологии требует перезапуска через лаунчер.",
     "setting.frame_generator.label": "Технология генерации кадров",
