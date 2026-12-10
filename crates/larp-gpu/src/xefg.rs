@@ -167,6 +167,40 @@ static LIVE_COUNT: AtomicU32 = AtomicU32::new(u32::MAX);
 static INPUTS_AVAILABLE: AtomicBool = AtomicBool::new(false);
 // SDK-reported hardware/runtime capacity, safe to read without the present lock.
 static MAX_EXTRA: AtomicU32 = AtomicU32::new(0);
+static STABILITY_GUARD: AtomicBool = AtomicBool::new(false);
+pub fn set_stability_guard(on: bool) {
+    STABILITY_GUARD.store(on, Relaxed);
+}
+/// Hysteresis: reduce only after a sustained low base rate, restore only
+/// after sustained headroom. A transient stall never changes the multiplier.
+#[derive(Default)]
+struct Stability {
+    slow: u32,
+    fast: u32,
+    limited: bool,
+}
+impl Stability {
+    fn count(&mut self, requested: u32, ms: f32, enabled: bool) -> u32 {
+        if !enabled || requested <= 1 {
+            *self = Self::default();
+            return requested;
+        }
+        if (42.0..=100.0).contains(&ms) {
+            self.slow = self.slow.saturating_add(1);
+            self.fast = 0;
+        } else if (2.0..=31.0).contains(&ms) {
+            self.fast = self.fast.saturating_add(1);
+            self.slow = 0;
+        } else {
+            self.slow = 0;
+            self.fast = 0;
+        }
+        if self.slow >= 45 { self.limited = true; }
+        if self.fast >= 180 { self.limited = false; }
+        if self.limited { 1 } else { requested }
+    }
+}
+fn stale_history(ms: f32) -> bool { ms >= 100.0 }
 
 pub(crate) fn multiplier_limits() -> (u32, u32) {
     (requested_count() + 1, MAX_EXTRA.load(Relaxed).min(5) + 1)
@@ -335,6 +369,7 @@ struct Running {
     slept: Option<u32>,
     meter: Meter,
     last_tag: Option<std::time::Instant>,
+    stability: Stability,
 }
 
 /// What a log line every 5 s says of the presents through Intel's swap chain: the times between them, the pictures
@@ -488,7 +523,7 @@ pub(crate) fn swap_chain(
         multiplier = interpolated + 1,
         "XeSS frame generation: its swap chain presents"
     );
-    *held() = Some(Running { fg, xell, id: 0, flags, enabled: false, tagged: false, most, interpolated, multiplier_failed, slept: None, meter: Meter::new(), last_tag: None });
+    *held() = Some(Running { fg, xell, id: 0, flags, enabled: false, tagged: false, most, interpolated, multiplier_failed, slept: None, meter: Meter::new(), last_tag: None, stability: Stability::default() });
     INPUTS_AVAILABLE.store(!multiplier_failed, Relaxed);
     PRESENTS.store(true, Relaxed);
     SHOWN_EACH.store(0, Relaxed);
@@ -542,8 +577,13 @@ pub(crate) fn tag(
     }
     r.tagged = false;
     let now = std::time::Instant::now();
-    let frame_ms = r.last_tag.replace(now).map_or(0.0, |last| frame_time_hint(now.saturating_duration_since(last)));
-    let count = supported_count(requested_count(), r.most);
+    let elapsed = r.last_tag.replace(now).map(|last| now.saturating_duration_since(last));
+    let frame_ms = elapsed.map_or(0.0, frame_time_hint);
+    let raw_ms = elapsed.map_or(0.0, |t| t.as_secs_f32() * 1000.0);
+    let guard = STABILITY_GUARD.load(Relaxed);
+    let requested = supported_count(requested_count(), r.most);
+    let count = r.stability.count(requested, raw_ms, guard);
+    let reset_after_stall = guard && stale_history(raw_ms);
     // Consume inputs even when paused, so resuming never tags a stale frame.
     let input = crate::dlssfg::take_for_xefg();
     if count == 0 || r.multiplier_failed {
@@ -561,6 +601,7 @@ pub(crate) fn tag(
             return None;
         }
         r.interpolated = count;
+        tracing::info!(requested = requested + 1, effective = count + 1, "XeSS: stability/multiplier transition");
     }
     let Some(input) = input else {
         r.meter.untagged += 1;
@@ -593,8 +634,8 @@ pub(crate) fn tag(
         projection,
         jitter: input.jitter,
         motion_scale: input.vectors_scale,
-        reset_history: u32::from(input.reset || !r.enabled),
-        frame_render_time: if input.reset || !r.enabled { 0.0 } else { frame_ms },
+        reset_history: u32::from(input.reset || !r.enabled || reset_after_stall),
+        frame_render_time: if input.reset || !r.enabled || reset_after_stall { 0.0 } else { frame_ms },
     };
     let raw = list.as_raw();
     // SAFETY: a live context and an open list; the resources live until the list has run (the frame's copies are
@@ -715,7 +756,20 @@ pub(crate) fn after_present() {
 
 #[cfg(test)]
 mod tests {
-    use super::{confirmed_extra, supported_count, frame_time_hint, PresentStatus};
+    use super::{confirmed_extra, supported_count, frame_time_hint, stale_history, Stability, PresentStatus};
+    #[test]
+    fn stability_guard_uses_hysteresis_and_never_changes_manual_mode() {
+        let mut guard = Stability::default();
+        for _ in 0..44 { assert_eq!(guard.count(2, 53.3, true), 2); }
+        assert_eq!(guard.count(2, 53.3, true), 1);
+        for _ in 0..179 { assert_eq!(guard.count(2, 28.0, true), 1); }
+        assert_eq!(guard.count(2, 28.0, true), 2);
+        for _ in 0..500 { assert_eq!(guard.count(5, 53.3, false), 5); }
+        assert_eq!(guard.count(0, 53.3, true), 0);
+        assert!(!stale_history(53.3));
+        assert!(stale_history(126.0));
+        assert!(stale_history(394.0));
+    }
 
     #[test]
     fn frame_time_hint_uses_real_frame_interval_not_multiplier() {

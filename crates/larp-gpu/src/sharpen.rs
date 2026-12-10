@@ -60,6 +60,34 @@ use crate::host::HostList;
 
 /// The strength asked for, 0 (off) to 1, as an `f32`'s bits.
 static ASKED: AtomicU32 = AtomicU32::new(0);
+static AUTO_FSR: AtomicBool = AtomicBool::new(false);
+pub fn ask_auto_fsr(on: bool) {
+    AUTO_FSR.store(on, Relaxed);
+}
+/// Modest automatic RCAS strength based on render/output ratio. The
+/// existing explicit strength always wins. No additional shader pass.
+fn fsr_auto_strength(manual: f32, automatic: bool, render: [u32; 2], output: [u32; 2]) -> f32 {
+    if manual > 0.0 || !automatic || render.contains(&0) || output.contains(&0) {
+        return manual;
+    }
+    let scale = (render[0] as f32 / output[0] as f32).min(render[1] as f32 / output[1] as f32);
+    ((1.0 - scale).max(0.0) * 0.6).min(0.3)
+}
+pub(crate) fn fsr_strength(render: [u32; 2], output: [u32; 2]) -> f32 {
+    fsr_auto_strength(strength(), AUTO_FSR.load(Relaxed), render, output)
+}
+#[cfg(test)]
+mod auto_tests {
+    use super::fsr_auto_strength;
+    #[test]
+    fn auto_respects_manual_and_native_and_bounds() {
+        assert_eq!(fsr_auto_strength(0.4, true, [1920,1080], [3840,2160]), 0.4);
+        assert_eq!(fsr_auto_strength(0.0, false, [1920,1080], [3840,2160]), 0.0);
+        assert_eq!(fsr_auto_strength(0.0, true, [3840,2160], [3840,2160]), 0.0);
+        assert!((fsr_auto_strength(0.0, true, [2560,1440], [3840,2160]) - 0.2).abs() < 0.001);
+        assert_eq!(fsr_auto_strength(0.0, true, [1280,720], [3840,2160]), 0.3);
+    }
+}
 
 /// Asks for a strength, 0 (off) to 1; taken at the next dispatch.
 pub fn ask(strength: f64) {

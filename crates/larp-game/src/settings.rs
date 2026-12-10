@@ -51,6 +51,8 @@ pub enum Target {
     FrameGeneration,
     SmoothFlips,
     ScreenFill,
+    FgStability,
+    AutoFsrSharpness,
     /// What generates them (`larp_gpu::dlssfg`): 1 DLSS, 2 FSR.
     FrameGenerator,
     /// The levels below the title's choice every streamed texture is asked
@@ -85,7 +87,7 @@ impl Target {
             Target::Reflex => Some("on"),
             Target::AntiLag2 => Some("off"),
             Target::FrameGeneration => Some("off"),
-            Target::SmoothFlips | Target::ScreenFill => Some("off"),
+            Target::SmoothFlips | Target::ScreenFill | Target::FgStability | Target::AutoFsrSharpness => Some("off"),
             Target::FrameGenerator => Some("DLSS where the card has it, else FSR"),
             Target::TextureDetail => Some("full"),
             Target::Language => Some("English"),
@@ -109,6 +111,8 @@ impl Target {
             | Target::FrameGeneration
             | Target::SmoothFlips
             | Target::ScreenFill
+            | Target::FgStability
+            | Target::AutoFsrSharpness
             | Target::FrameGenerator
             | Target::TextureDetail
             | Target::FirstPerson
@@ -382,6 +386,26 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
         env: Some("LARP_SMOOTH_FLIPS"),
+    },
+    Setting {
+        key: "fg_stability",
+        page: Page::Picture,
+        label: "XeSS stability guard",
+        about: "Experimental. Resets interpolation history after long stalls and temporarily limits generation to 2x at sustained low base FPS. Off keeps the selected multiplier.",
+        target: Target::FgStability,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_FG_STABILITY"),
+    },
+    Setting {
+        key: "auto_fsr_sharpening",
+        page: Page::Picture,
+        label: "Automatic FSR sharpening",
+        about: "Uses modest FSR sharpening based on render resolution. Manual nonzero sharpening takes priority. No separate filter.",
+        target: Target::AutoFsrSharpness,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_AUTO_FSR_SHARPENING"),
     },
     Setting {
         key: "screen_fill",

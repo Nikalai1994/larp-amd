@@ -22,3 +22,6 @@ F9 screenshots for every multiplier. Keep the stable branch separate.
 
 ## Follow-up: smooth pacing and screen fill
 F10: Smooth frame pacing is optional (default off). Try it at fixed 3x and compare base rate and frame intervals. XeSS receives a measured game-frame interval hint, not a generated-frame interval. F10: Fill entire screen removes host aspect bars by stretching; requires a restart and does not add field of view. Prefer the monitor's native resolution in F10 (restart) and borderless. Existing launcher environment overrides settings if present. GPU performance and visual quality still require testing on real hardware.
+
+## Stability and image quality follow-up
+Optional F10 XeSS stability guard: after 45 consecutive base-frame intervals of 42–100 ms, limits to 2x; after 180 consecutive 2–31 ms intervals restores requested multiplier. Resets interpolation history after >=100 ms gaps. This is a heuristic, not guaranteed GPU pacing, and output FPS can decrease. Optional automatic FSR sharpening uses existing FSR RCAS strength scaled from 0 to 0.3; manual nonzero strength overrides it. At 4K output and 19 base FPS / 100% GPU, test FSR Balanced or Performance and lower RT before increasing multiplier. No additional shader, no new neural model. Both options default off for regression comparison.
