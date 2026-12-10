@@ -167,9 +167,10 @@ static LIVE_COUNT: AtomicU32 = AtomicU32::new(u32::MAX);
 static INPUTS_AVAILABLE: AtomicBool = AtomicBool::new(false);
 // SDK-reported hardware/runtime capacity, safe to read without the present lock.
 static MAX_EXTRA: AtomicU32 = AtomicU32::new(0);
-static STABILITY_GUARD: AtomicBool = AtomicBool::new(false);
-pub fn set_stability_guard(on: bool) {
-    STABILITY_GUARD.store(on, Relaxed);
+static STABILITY_GUARD: AtomicU32 = AtomicU32::new(0);
+// 0 off, 1 adaptive, 2 history only (fixed multiplier).
+pub fn set_stability_guard(mode: u32) {
+    STABILITY_GUARD.store(mode.min(2), Relaxed);
 }
 /// Hysteresis: reduce only after a sustained low base rate, restore only
 /// after sustained headroom. A transient stall never changes the multiplier.
@@ -185,12 +186,18 @@ impl Stability {
             *self = Self::default();
             return requested;
         }
-        if (42.0..=100.0).contains(&ms) {
-            self.slow = self.slow.saturating_add(1);
+        // Accumulate pressure across mixed slow/fast frames instead of
+        // throwing away the whole history after a single faster frame.
+        // Loading gaps are not used to infer sustained GPU pressure.
+        if (42.0..=250.0).contains(&ms) {
+            self.slow = self.slow.saturating_add(1).min(45);
             self.fast = 0;
         } else if (2.0..=31.0).contains(&ms) {
-            self.fast = self.fast.saturating_add(1);
-            self.slow = 0;
+            self.fast = self.fast.saturating_add(1).min(180);
+            self.slow = self.slow.saturating_sub(1);
+        } else if (31.0..42.0).contains(&ms) {
+            self.slow = self.slow.saturating_sub(1);
+            self.fast = self.fast.saturating_sub(2);
         } else {
             self.slow = 0;
             self.fast = 0;
@@ -582,8 +589,8 @@ pub(crate) fn tag(
     let raw_ms = elapsed.map_or(0.0, |t| t.as_secs_f32() * 1000.0);
     let guard = STABILITY_GUARD.load(Relaxed);
     let requested = supported_count(requested_count(), r.most);
-    let count = r.stability.count(requested, raw_ms, guard);
-    let reset_after_stall = guard && stale_history(raw_ms);
+    let count = r.stability.count(requested, raw_ms, guard == 1);
+    let reset_after_stall = guard != 0 && stale_history(raw_ms);
     // Consume inputs even when paused, so resuming never tags a stale frame.
     let input = crate::dlssfg::take_for_xefg();
     if count == 0 || r.multiplier_failed {
@@ -769,6 +776,21 @@ mod tests {
         assert!(!stale_history(53.3));
         assert!(stale_history(126.0));
         assert!(stale_history(394.0));
+    }
+
+    #[test]
+    fn mixed_slow_frames_accumulate_pressure_and_loading_does_not() {
+        let mut guard = Stability::default();
+        for _ in 0..21 {
+            assert_eq!(guard.count(2, 50.0, true), 2);
+            assert_eq!(guard.count(2, 126.0, true), 2);
+            assert_eq!(guard.count(2, 53.0, true), 2);
+            assert_eq!(guard.count(2, 28.0, true), 2);
+        }
+        for _ in 0..3 { guard.count(2, 50.0, true); }
+        assert_eq!(guard.count(2, 50.0, true), 1);
+        assert_eq!(guard.count(2, 394.0, false), 2);
+        for _ in 0..100 { assert_eq!(guard.count(2, 394.0, true), 2); }
     }
 
     #[test]

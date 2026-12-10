@@ -246,9 +246,15 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         },
         // One of the option's own values, by its text.
         Target::Reflex => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        Target::FgStability => match text.trim() {
+            "0" => Some(0.0),
+            "1" => Some(1.0),
+            "2" => Some(2.0),
+            t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
+        },
         // Also the switch's old numbers, which the documented variable
         // takes: 0 off, 1 on.
-        Target::AntiLag2 | Target::SmoothFlips | Target::ScreenFill | Target::FgStability | Target::AutoFsrSharpness => match text.trim() {
+        Target::AntiLag2 | Target::SmoothFlips | Target::ScreenFill | Target::AutoFsrSharpness => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
@@ -307,7 +313,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::AntiLag2 => larp_gpu::antilag::set(value == Some(1.0)),
         Target::SmoothFlips => larp_gpu::frame::set_smooth_flips(value == Some(1.0)),
         Target::ScreenFill => larp_gpu::planes::set_screen_fill(value == Some(1.0)),
-        Target::FgStability => larp_gpu::dlssfg::set_xess_stability_guard(value == Some(1.0)),
+        Target::FgStability => larp_gpu::dlssfg::set_xess_stability_guard(value.unwrap_or(0.0) as u32),
         Target::AutoFsrSharpness => larp_gpu::sharpen::ask_auto_fsr(value == Some(1.0)),
         Target::FrameGeneration => {
             larp_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
@@ -354,6 +360,7 @@ fn display_choice(target: Target, text: &str) -> String {
         "1 level down" => Some("menu.choice.1_level_down"),
         "2 levels down" => Some("menu.choice.2_levels_down"),
         "auto" => Some("menu.choice.auto"),
+        "history only" => Some("menu.choice.history_only"),
         _ => None,
     };
     key.map_or_else(|| text.to_owned(), |k| larp_core::i18n::text(k).to_owned())
