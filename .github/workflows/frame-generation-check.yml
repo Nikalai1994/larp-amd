@@ -20,6 +20,8 @@ jobs:
         run: rustup show
       - name: Test frame generation multiplier limits
         run: cargo test --locked -p larp-gpu --lib xefg::tests
+      - name: Test translations and language selection
+        run: cargo test --locked -p larp-core --lib i18n::tests
       - name: Compile release
         run: cargo build --locked --release -p larp
       - name: Upload test executable

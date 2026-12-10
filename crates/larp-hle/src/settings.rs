@@ -316,7 +316,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
         Target::DarnerMouse => crate::modules::gameinput::mnk::set_enabled(value == Some(1.0)),
         Target::Language => {
-            const LANG_TAGS: [&str; 7] = ["en", "de", "fr", "pl", "tr", "zh-CN", "zh-TW"];
+            const LANG_TAGS: [&str; 8] = ["en", "de", "fr", "pl", "tr", "zh-CN", "zh-TW", "ru"];
             let tag = match value {
                 Some(v) if v >= 0.0 => LANG_TAGS.get(v as usize).copied(),
                 _ => None,
@@ -470,7 +470,18 @@ pub fn load(path: PathBuf) {
     }
     for o in &mut opts {
         o.running = o.wanted;
-        if o.def.target != Target::Language || o.written().is_some() {
+        if o.def.target == Target::Language {
+            // The launcher language seeds F10; a saved F10 choice wins on
+            // later starts, and the user may always change it in the menu.
+            let initial = o.running.map(|i| o.def.choices[i].value)
+                .or_else(|| o.env.as_ref().map(|e| e.1));
+            if initial.is_some() {
+                ours(o.def.target, initial);
+            }
+            o.env = None;
+            o.wanted = o.def.choices.iter().position(|c| c.text == larp_core::i18n::language());
+            o.running = o.wanted;
+        } else {
             ours(o.def.target, o.written());
         }
         if o.def.target == Target::FrameGeneration {

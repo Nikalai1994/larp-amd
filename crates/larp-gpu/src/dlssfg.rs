@@ -261,15 +261,15 @@ pub fn status() -> String {
     if crate::xefg::presents() {
         return match crate::xefg::status() {
             Some((version, shown)) => {
-                format!("Intel XeSS {version} {shown}x generating. Other generators require a restart.")
+                larp_core::i18n::format("status.fg_xess_active", &[&version, &shown])
             }
-            None => "Intel XeSS: no generated frames at the last present. Check the upscaler or restart with another generator.".to_owned(),
+            None => larp_core::i18n::text("status.fg_xess_waiting").to_owned(),
         };
     }
     let asked = asked();
     if asked == 0 {
         if xess_start_multiplier().is_some() {
-            return "XeSS swap chain unavailable; no frame generation. Select another generator in the launcher and restart.".to_owned();
+            return larp_core::i18n::text("status.fg_xess_missing").to_owned();
         }
         return String::new();
     }

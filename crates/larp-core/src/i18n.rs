@@ -218,6 +218,9 @@ mod tests {
         assert_eq!(language_tag("fr-CA"), Some("fr"));
         assert_eq!(language_tag("pl-PL"), Some("pl"));
         assert_eq!(language_tag("tr-TR"), Some("tr"));
+        assert_eq!(language_tag("ru_RU.UTF-8"), Some("ru"));
+        assert_eq!(language_name("ru"), Some("Русский"));
+        assert_eq!(lookup_in(&CATALOGS[find_index("ru").unwrap()], "menu.title"), Some("Настройки"));
         assert_eq!(language_tag("ZH_cn.UTF-8@Hans"), Some("zh-CN"));
         assert_eq!(language_tag("zh-Hant-TW"), Some("zh-TW"));
         assert_eq!(language_tag("zh-HK"), Some("zh-TW"));
@@ -259,6 +262,7 @@ mod tests {
         assert_eq!(display_width("Français / Türkçe / Łódź"), 24);
         assert_eq!(display_width("设置 Settings"), 13);
         assert_eq!(display_width("繁體中文"), 8);
+        assert_eq!(display_width("Русский"), 7);
     }
 
     fn placeholders(text: &str) -> BTreeSet<&str> {
@@ -278,7 +282,7 @@ mod tests {
     #[test]
     fn every_catalog_is_sorted_unique_complete_and_keeps_english_placeholders() {
         let english = &CATALOGS[ENGLISH];
-        assert_eq!(CATALOGS.len(), 7, "expected 7 bundled languages");
+        assert_eq!(CATALOGS.len(), 8, "expected 8 bundled languages");
         let mut seen_names = Vec::<&str>::new();
         for locale in CATALOGS {
             for id in std::iter::once(locale.tag).chain(locale.aliases.iter().copied()) {
