@@ -307,7 +307,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::AntiLag2 => larp_gpu::antilag::set(value == Some(1.0)),
         Target::SmoothFlips => larp_gpu::frame::set_smooth_flips(value == Some(1.0)),
         Target::ScreenFill => larp_gpu::planes::set_screen_fill(value == Some(1.0)),
-        Target::FgStability => larp_gpu::xefg::set_stability_guard(value == Some(1.0)),
+        Target::FgStability => larp_gpu::dlssfg::set_xess_stability_guard(value == Some(1.0)),
         Target::AutoFsrSharpness => larp_gpu::sharpen::ask_auto_fsr(value == Some(1.0)),
         Target::FrameGeneration => {
             larp_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);

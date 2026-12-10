@@ -227,6 +227,10 @@ pub fn ask(count: u32) -> u32 {
 }
 
 /// The launcher-selected XeSS multiplier, if it selected that swap chain.
+pub fn set_xess_stability_guard(on: bool) {
+    crate::xefg::set_stability_guard(on);
+}
+
 pub fn xess_start_multiplier() -> Option<u32> {
     crate::xefg::startup_multiplier()
 }
