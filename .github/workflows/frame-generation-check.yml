@@ -1,0 +1,30 @@
+name: Frame generation check
+on:
+  push:
+    branches:
+      - fix/frame-generation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-check:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup show
+      - name: Test frame generation multiplier limits
+        run: cargo test --locked -p larp-gpu --lib xefg::tests
+      - name: Compile release
+        run: cargo build --locked --release -p larp
+      - name: Upload test executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-frame-generation-test
+          path: target/release/larp.exe
+          if-no-files-found: error
