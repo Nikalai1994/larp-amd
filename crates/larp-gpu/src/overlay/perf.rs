@@ -140,7 +140,7 @@ mod sampler {
         minute_ms: f32,
         refreshed: Option<Instant>,
         /// The presents' count at the last refreshes, oldest first.
-        presents: VecDeque<(Instant, u64)>,
+        presents: VecDeque<(Instant, u64, u64)>,
         /// The host's builds of the title's ray-tracing structures, and
         /// the dispatches of the layer's upscaler.
         rt: Seen,
@@ -196,7 +196,7 @@ mod sampler {
             return;
         }
         s.refreshed = Some(now);
-        s.presents.push_back((now, PRESENTS.load(Ordering::Relaxed)));
+        s.presents.push_back((now, PRESENTS.load(Ordering::Relaxed), crate::xefg::generated_total()));
         if s.presents.len() > PRESENT_SAMPLES {
             s.presents.pop_front();
         }
@@ -492,19 +492,22 @@ mod sampler {
             // frame time; after the rate, in brackets, what the swap chain
             // was given while frame generation runs.
             let each = crate::dlssfg::generated_each();
-            // Intel's swap chain (`crate::xefg`) shows this many pictures for each the layer presents.
-            let xess = crate::xefg::status().map(|(_, shown_each)| shown_each);
+            // XeSS may skip generation on individual frames. Count the SDK's
+            // confirmed extra pictures over the same window as the real presents.
             let shown = match (self.presents.front(), self.presents.back()) {
-                (Some(&(t0, c0)), Some(&(t1, c1))) if (each > 0 || xess.is_some()) && t1 > t0 => {
-                    let rate = (c1 - c0) as f64 / t1.duration_since(t0).as_secs_f64();
+                (Some(&(t0, c0, g0)), Some(&(t1, c1, g1))) if (each > 0 || g1 > g0) && t1 > t0 => {
+                    let seconds = t1.duration_since(t0).as_secs_f64();
+                    let rate = c1.saturating_sub(c0) as f64 / seconds;
                     // Under AMD's swap chain only the title's own pictures
                     // are presented by the layer; the swap chain shows the
                     // generated ones besides (`crate::fsrfg::proxy`).
                     let amd = crate::fsrfg::proxy() && crate::dlssfg::running() == Some(crate::dlssfg::Generator::Fsr);
-                    Some(match xess {
-                        Some(shown_each) => rate * f64::from(shown_each),
-                        None if amd => rate * f64::from(each + 1),
-                        None => rate,
+                    Some(if crate::xefg::presents() {
+                        rate + g1.saturating_sub(g0) as f64 / seconds
+                    } else if amd {
+                        rate * f64::from(each + 1)
+                    } else {
+                        rate
                     })
                 }
                 _ => None,
