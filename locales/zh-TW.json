@@ -196,6 +196,8 @@
     "setting.sharpen_intensity.label": "銳化強度 (進階)",
     "setting.small_cull_threshold.about": "小於此尺寸的小物件將不會被繪製。",
     "setting.small_cull_threshold.label": "小物件剔除閾值",
+    "setting.smooth_flips.about": "實驗性：防止阻塞翻轉事件之間出現過短的追趕間隔。可能降低幀率或增加延遲。",
+    "setting.smooth_flips.label": "平滑影格節奏",
     "setting.ssro_sample_count.about": "螢幕空間反射與遮蔽的取樣數。",
     "setting.ssro_sample_count.label": "螢幕空間取樣",
     "setting.start_reason.no_update_hook": "未掛鉤設定管理員的更新條件",

@@ -197,6 +197,8 @@
     "setting.sharpen_intensity.label": "Schärfe (Erweitert)",
     "setting.small_cull_threshold.about": "Größe, unter der kleine Objekte ausgeblendet werden.",
     "setting.small_cull_threshold.label": "Kleinteil-Culling",
+    "setting.smooth_flips.about": "Experimentell: verhindert kurze Aufholintervalle zwischen blockierenden Flip-Ereignissen. FPS können sinken oder die Latenz steigen.",
+    "setting.smooth_flips.label": "Gleichmäßige Bildfolge",
     "setting.ssro_sample_count.about": "Samples für Bildschirmraum-Reflexion und -Verdeckung.",
     "setting.ssro_sample_count.label": "SSRO-Samples",
     "setting.start_reason.no_update_hook": "kein Hook für die Update-Bedingung des Einstellungs-Managers",

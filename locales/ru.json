@@ -193,6 +193,8 @@
     "setting.sharpen_intensity.label": "Резкость (доп.)",
     "setting.small_cull_threshold.about": "Размер, ниже которого мелкие объекты не отрисовываются.",
     "setting.small_cull_threshold.label": "Отсечение малых объектов",
+    "setting.smooth_flips.about": "Экспериментальный режим: уменьшает короткие интервалы между кадрами после задержки. Возможны снижение FPS или рост задержки. Если хуже — выключите.",
+    "setting.smooth_flips.label": "Плавность кадров",
     "setting.ssro_sample_count.about": "Число выборок экранных отражений и затенения.",
     "setting.ssro_sample_count.label": "Экранные выборки SSRO",
     "setting.start_reason.no_update_hook": "нет перехвата обновления настроек",

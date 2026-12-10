@@ -197,6 +197,8 @@
     "setting.sharpen_intensity.label": "Netteté (avancé)",
     "setting.small_cull_threshold.about": "Taille sous laquelle les petits objets ne sont pas dessinés.",
     "setting.small_cull_threshold.label": "Seuil petits objets",
+    "setting.smooth_flips.about": "Expérimental : évite les intervalles de rattrapage courts entre les événements flip bloquants. Peut réduire les FPS ou augmenter la latence.",
+    "setting.smooth_flips.label": "Fluidité des images",
     "setting.ssro_sample_count.about": "Échantillons pour la réflexion et l'occlusion en espace écran.",
     "setting.ssro_sample_count.label": "Échantillons SSRO",
     "setting.start_reason.no_update_hook": "aucun hook sur la condition de mise à jour des paramètres",

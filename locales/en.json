@@ -194,6 +194,8 @@
     "setting.sharpen_intensity.label": "Sharpening strength (adv.)",
     "setting.small_cull_threshold.about": "Size under which small objects are not drawn.",
     "setting.small_cull_threshold.label": "Small object cull size",
+    "setting.smooth_flips.about": "Experimental: prevents short catch-up intervals between blocking flip events. May reduce FPS or increase latency. Turn off if worse.",
+    "setting.smooth_flips.label": "Smooth frame pacing",
     "setting.ssro_sample_count.about": "Samples of the screen-space reflection and occlusion.",
     "setting.ssro_sample_count.label": "Screen-space samples",
     "setting.start_reason.no_update_hook": "no hook of the condition of the settings manager's update",
