@@ -226,6 +226,20 @@ pub fn ask(count: u32) -> u32 {
     wanted().1
 }
 
+/// The launcher-selected XeSS multiplier, if it selected that swap chain.
+pub fn xess_start_multiplier() -> Option<u32> {
+    crate::xefg::startup_multiplier()
+}
+
+/// F10 changes the generator that owns the current swap chain.
+pub fn ask_live(count: u32) {
+    if crate::xefg::presents() {
+        crate::xefg::ask_live(count);
+    } else {
+        ask(count);
+    }
+}
+
 /// Asks for a generator (1 DLSS, 2 FSR; `None`: the default, DLSS where it
 /// can generate, else FSR), from any thread at any time; taken at the
 /// title's next present.
@@ -242,18 +256,21 @@ pub fn ask_generator(which: Option<u32>) {
 /// For the settings menu: how frame generation stands against what was
 /// asked for, and which generator generates; empty while none is asked for.
 pub fn status() -> String {
-    // Intel's swap chain generates in this run (`crate::xefg`, chosen in the launcher at the start): the F10 entries
-    // for frame generation wait until a run without it.
+    // XeSS owns the swap chain for this run; the multiplier can change live,
+    // but selecting another generator requires a restart in the launcher.
     if crate::xefg::presents() {
         return match crate::xefg::status() {
             Some((version, shown)) => {
-                format!("Intel XeSS {version} {shown}x generates (chosen in the launcher); these entries count in a run without it.")
+                format!("Intel XeSS {version} {shown}x generating. Other generators require a restart.")
             }
-            None => "Intel XeSS frame generation is on (chosen in the launcher), waiting for the upscaler's frames; these entries count in a run without it.".to_owned(),
+            None => "Intel XeSS: no generated frames at the last present. Check the upscaler or restart with another generator.".to_owned(),
         };
     }
     let asked = asked();
     if asked == 0 {
+        if xess_start_multiplier().is_some() {
+            return "XeSS swap chain unavailable; no frame generation. Select another generator in the launcher and restart.".to_owned();
+        }
         return String::new();
     }
     let (generator, most) = match offered() {

@@ -221,7 +221,12 @@ fn change(s: &mut State, o: usize, to: Pick) {
     let when = match opt.when(s.live) {
         w @ (When::Now | When::Reset) if !def.target.in_block() => {
             opt.running = to;
-            super::ours(def.target, to.map(|i| def.choices[i].value));
+            let value = to.map(|i| def.choices[i].value);
+            if def.target == Target::FrameGeneration {
+                larp_gpu::dlssfg::ask_live(value.unwrap_or(0.0) as u32);
+            } else {
+                super::ours(def.target, value);
+            }
             if w == When::Now { "at once, by the layer" } else { "at the title's frame reset, which the layer asks for" }
                 .to_owned()
         }

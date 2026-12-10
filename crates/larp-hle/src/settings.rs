@@ -473,6 +473,16 @@ pub fn load(path: PathBuf) {
         if o.def.target != Target::Language || o.written().is_some() {
             ours(o.def.target, o.written());
         }
+        if o.def.target == Target::FrameGeneration {
+            if let Some(multiplier) = larp_gpu::dlssfg::xess_start_multiplier() {
+                // The launcher chose XeSS via LARP_XESS_FG, not the native
+                // generator's LARP_FRAME_GENERATION. Display the actual
+                // startup request and allow F10 to control the XeSS chain.
+                o.env = None;
+                o.wanted = o.def.choices.iter().position(|c| c.value == f64::from(multiplier - 1));
+                o.running = o.wanted;
+            }
+        }
     }
     let set: Vec<String> = opts
         .iter()
